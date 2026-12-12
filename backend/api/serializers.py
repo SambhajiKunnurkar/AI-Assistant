@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import User, Document
+from .models import User, Document, ChatHistory
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -37,3 +37,13 @@ class DocumentSerializer(serializers.ModelSerializer):
 class ChatRequestSerializer(serializers.Serializer):
     question = serializers.CharField(min_length=2, max_length=2000)
     document_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class ChatHistorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChatHistory
+        fields = ["id", "user_id", "question", "answer", "timestamp"]
+
+
+class SummaryRequestSerializer(serializers.Serializer):
+    document_id = serializers.IntegerField(min_value=1)

@@ -10,17 +10,20 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import Document
+from .models import Document, ChatHistory
 from .serializers import (
     RegisterSerializer,
     LoginSerializer,
     UserSerializer,
     DocumentSerializer,
     ChatRequestSerializer,
+    ChatHistorySerializer,
+    SummaryRequestSerializer,
 )
 from .services.document_processor import extract_text_by_page, create_document_chunks
 from .services.vector_store import add_chunks_to_faiss, delete_document_from_faiss
 from .services.rag_pipeline import ask_question_rag
+from .services.summary_service import generate_document_summary
 
 logger = logging.getLogger(__name__)
 ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
@@ -134,7 +137,6 @@ def upload_document(request):
             filename=doc.filename,
         )
 
-        # Store embeddings inside FAISS Vector Store
         add_chunks_to_faiss(user_id=request.user.id, chunks=chunks)
 
         doc.extracted_text = full_text
@@ -196,15 +198,65 @@ def chat_with_documents(request):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     try:
+        question = serializer.validated_data["question"]
         result = ask_question_rag(
             user_id=request.user.id,
-            question=serializer.validated_data["question"],
+            question=question,
             document_id=serializer.validated_data.get("document_id"),
         )
+
+        # Save Q&A to PostgreSQL chat_history table
+        ChatHistory.objects.create(
+            user=request.user,
+            question=question,
+            answer=result["answer"],
+        )
+
         return Response(result, status=status.HTTP_200_OK)
     except Exception as e:
         logger.exception("RAG pipeline error")
         return Response(
             {"detail": f"AI generation failed: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def get_chat_history(request):
+    history = ChatHistory.objects.filter(user=request.user)
+    return Response(ChatHistorySerializer(history, many=True).data, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def summarize_document(request):
+    serializer = SummaryRequestSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    doc = Document.objects.filter(
+        id=serializer.validated_data["document_id"], user=request.user
+    ).first()
+    if not doc:
+        return Response({"detail": "Document not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    if not doc.extracted_text:
+        return Response(
+            {"detail": "Document has no extracted text to summarize"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        summary = generate_document_summary(
+            document_id=doc.id,
+            filename=doc.filename,
+            extracted_text=doc.extracted_text,
+        )
+        return Response(summary, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.exception("Document summary error")
+        return Response(
+            {"detail": f"Summary generation failed: {str(e)}"},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )

@@ -50,3 +50,17 @@ class Document(models.Model):
 
     def __str__(self):
         return f"{self.filename} (User {self.user_id})"
+
+
+class ChatHistory(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_history")
+    question = models.TextField()
+    answer = models.TextField()
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chat_history"
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"Chat {self.id} - User {self.user_id}"

@@ -8,6 +8,8 @@ from .views import (
     list_documents,
     delete_document,
     chat_with_documents,
+    get_chat_history,
+    summarize_document,
 )
 
 urlpatterns = [
@@ -19,4 +21,6 @@ urlpatterns = [
     path("documents", list_documents, name="list-documents"),
     path("documents/<int:document_id>", delete_document, name="delete-document"),
     path("chat", chat_with_documents, name="chat"),
+    path("chat/history", get_chat_history, name="chat-history"),
+    path("summary", summarize_document, name="summary"),
 ]
