@@ -11,8 +11,16 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
 from .models import Document
-from .serializers import RegisterSerializer, LoginSerializer, UserSerializer, DocumentSerializer
+from .serializers import (
+    RegisterSerializer,
+    LoginSerializer,
+    UserSerializer,
+    DocumentSerializer,
+    ChatRequestSerializer,
+)
 from .services.document_processor import extract_text_by_page, create_document_chunks
+from .services.vector_store import add_chunks_to_faiss, delete_document_from_faiss
+from .services.rag_pipeline import ask_question_rag
 
 logger = logging.getLogger(__name__)
 ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
@@ -126,6 +134,9 @@ def upload_document(request):
             filename=doc.filename,
         )
 
+        # Store embeddings inside FAISS Vector Store
+        add_chunks_to_faiss(user_id=request.user.id, chunks=chunks)
+
         doc.extracted_text = full_text
         doc.save()
 
@@ -133,7 +144,7 @@ def upload_document(request):
             {
                 "document": DocumentSerializer(doc).data,
                 "chunks_created": len(chunks),
-                "message": f"Uploaded and processed '{doc.filename}' successfully.",
+                "message": f"Uploaded and indexed '{doc.filename}' successfully.",
             },
             status=status.HTTP_201_CREATED,
         )
@@ -167,9 +178,33 @@ def delete_document(request, document_id):
     if doc.filepath and os.path.exists(doc.filepath):
         os.remove(doc.filepath)
 
+    delete_document_from_faiss(user_id=request.user.id, document_id=doc.id)
+
     filename = doc.filename
     doc.delete()
     return Response(
         {"message": f"Document '{filename}' deleted successfully"},
         status=status.HTTP_200_OK,
     )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def chat_with_documents(request):
+    serializer = ChatRequestSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        result = ask_question_rag(
+            user_id=request.user.id,
+            question=serializer.validated_data["question"],
+            document_id=serializer.validated_data.get("document_id"),
+        )
+        return Response(result, status=status.HTTP_200_OK)
+    except Exception as e:
+        logger.exception("RAG pipeline error")
+        return Response(
+            {"detail": f"AI generation failed: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )

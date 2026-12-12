@@ -32,3 +32,8 @@ class DocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Document
         fields = ["id", "user_id", "filename", "filepath", "upload_date"]
+
+
+class ChatRequestSerializer(serializers.Serializer):
+    question = serializers.CharField(min_length=2, max_length=2000)
+    document_id = serializers.IntegerField(required=False, allow_null=True)

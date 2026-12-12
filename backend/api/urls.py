@@ -7,6 +7,7 @@ from .views import (
     upload_document,
     list_documents,
     delete_document,
+    chat_with_documents,
 )
 
 urlpatterns = [
@@ -17,4 +18,5 @@ urlpatterns = [
     path("documents/upload", upload_document, name="upload-document"),
     path("documents", list_documents, name="list-documents"),
     path("documents/<int:document_id>", delete_document, name="delete-document"),
+    path("chat", chat_with_documents, name="chat"),
 ]
