@@ -1,0 +1,19 @@
+# Environment variables
+.env
+*.env
+
+# Python & Django
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+db.sqlite3
+staticfiles/
+
+# Node / React
+node_modules/
+dist/
+
+# Media Uploads & Vector DB
+backend/media/
+backend/faiss_index/
