@@ -35,3 +35,18 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     def __str__(self):
         return self.email
+
+
+class Document(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="documents")
+    filename = models.CharField(max_length=255)
+    filepath = models.CharField(max_length=500)
+    extracted_text = models.TextField(blank=True, default="")
+    upload_date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "documents"
+        ordering = ["-upload_date"]
+
+    def __str__(self):
+        return f"{self.filename} (User {self.user_id})"

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import User
+from .models import User, Document
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -26,3 +26,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True)
+
+
+class DocumentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Document
+        fields = ["id", "user_id", "filename", "filepath", "upload_date"]

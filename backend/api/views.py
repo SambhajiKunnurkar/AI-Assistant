@@ -1,11 +1,21 @@
+import os
+import uuid
+import logging
+from django.conf import settings
 from django.db import connection
 from django.contrib.auth import authenticate
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, parser_classes
+from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
-from .serializers import RegisterSerializer, LoginSerializer, UserSerializer
+from .models import Document
+from .serializers import RegisterSerializer, LoginSerializer, UserSerializer, DocumentSerializer
+from .services.document_processor import extract_text_by_page, create_document_chunks
+
+logger = logging.getLogger(__name__)
+ALLOWED_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
 
 
 def _get_tokens_for_user(user):
@@ -67,3 +77,99 @@ def login_user(request):
 @permission_classes([IsAuthenticated])
 def get_current_user(request):
     return Response(UserSerializer(request.user).data, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@parser_classes([MultiPartParser, FormParser])
+def upload_document(request):
+    uploaded_file = request.FILES.get("file")
+    if not uploaded_file:
+        return Response({"detail": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+
+    ext = os.path.splitext(uploaded_file.name)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        return Response(
+            {"detail": "Unsupported file type. Allowed: PDF, PNG, JPG, JPEG"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user_dir = os.path.join(settings.MEDIA_ROOT, f"user_{request.user.id}")
+    os.makedirs(user_dir, exist_ok=True)
+
+    unique_name = f"{uuid.uuid4().hex}_{uploaded_file.name}"
+    filepath = os.path.join(user_dir, unique_name)
+
+    try:
+        with open(filepath, "wb+") as destination:
+            for chunk in uploaded_file.chunks():
+                destination.write(chunk)
+
+        pages_data = extract_text_by_page(filepath)
+        if not pages_data:
+            os.remove(filepath)
+            return Response(
+                {"detail": "No readable text could be extracted from the uploaded file."},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        doc = Document.objects.create(
+            user=request.user,
+            filename=uploaded_file.name,
+            filepath=filepath,
+        )
+
+        chunks, full_text = create_document_chunks(
+            pages_data=pages_data,
+            document_id=doc.id,
+            user_id=request.user.id,
+            filename=doc.filename,
+        )
+
+        doc.extracted_text = full_text
+        doc.save()
+
+        return Response(
+            {
+                "document": DocumentSerializer(doc).data,
+                "chunks_created": len(chunks),
+                "message": f"Uploaded and processed '{doc.filename}' successfully.",
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except Exception as e:
+        logger.exception("Document upload/processing error")
+        if os.path.exists(filepath):
+            os.remove(filepath)
+        return Response(
+            {"detail": f"Failed to process document: {str(e)}"},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def list_documents(request):
+    search = request.query_params.get("search", "").strip()
+    docs = Document.objects.filter(user=request.user)
+    if search:
+        docs = docs.filter(filename__icontains=search)
+    return Response(DocumentSerializer(docs, many=True).data, status=status.HTTP_200_OK)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_document(request, document_id):
+    doc = Document.objects.filter(id=document_id, user=request.user).first()
+    if not doc:
+        return Response({"detail": "Document not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    if doc.filepath and os.path.exists(doc.filepath):
+        os.remove(doc.filepath)
+
+    filename = doc.filename
+    doc.delete()
+    return Response(
+        {"message": f"Document '{filename}' deleted successfully"},
+        status=status.HTTP_200_OK,
+    )
