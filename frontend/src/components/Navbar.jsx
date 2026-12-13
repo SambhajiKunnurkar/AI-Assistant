@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Moon, Sun, LogOut, BrainCircuit } from "lucide-react";
+import { motion } from "framer-motion";
+import { Moon, Sun, LogOut, Sparkles } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 
@@ -23,66 +24,86 @@ export default function Navbar() {
   ];
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-stone-200/80 dark:border-emerald-950/80 bg-[#FAF8F5]/80 dark:bg-[#0B1210]/80 backdrop-blur-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-2 font-bold text-lg text-indigo-600 dark:text-indigo-400">
-          <BrainCircuit className="w-6 h-6" />
-          <span>AI Research Assistant</span>
+        <Link to="/" className="flex items-center gap-2.5 group">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-700 dark:from-emerald-500 dark:to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <span className="font-display font-bold text-lg text-stone-900 dark:text-stone-100">
+            AI<span className="text-emerald-600 dark:text-emerald-400"> Research</span>
+          </span>
         </Link>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
           {isAuthenticated && (
-            <div className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-1 bg-stone-200/50 dark:bg-emerald-950/40 p-1 rounded-xl border border-stone-200/60 dark:border-emerald-900/40">
               {navLinks.map((link) => {
                 const active = location.pathname === link.to;
                 return (
                   <Link
                     key={link.to}
                     to={link.to}
-                    className={`px-3 py-2 rounded-lg text-sm font-medium transition ${
+                    className={`relative px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors ${
                       active
-                        ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300"
-                        : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                        ? "text-emerald-900 dark:text-emerald-100"
+                        : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-200"
                     }`}
                   >
-                    {link.label}
+                    {active && (
+                      <motion.div
+                        layoutId="navbar-active-pill"
+                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                        className="absolute inset-0 bg-white dark:bg-emerald-900/60 rounded-lg shadow-sm border border-stone-200/50 dark:border-emerald-700/40"
+                      />
+                    )}
+                    <span className="relative z-10">{link.label}</span>
                   </Link>
                 );
               })}
-            </div>
+            </nav>
           )}
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.92 }}
             onClick={toggleDarkMode}
             aria-label="Toggle dark mode"
-            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2.5 rounded-xl border border-stone-200 dark:border-emerald-900/60 bg-white/70 dark:bg-emerald-950/30 hover:bg-stone-100 dark:hover:bg-emerald-900/40 transition"
           >
-            {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
-          </button>
+            {darkMode ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-stone-700" />
+            )}
+          </motion.button>
 
           {isAuthenticated ? (
-            <button
+            <motion.button
+              whileTap={{ scale: 0.95 }}
               onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 border border-rose-200/60 dark:border-rose-900/40 transition"
             >
               <LogOut className="w-4 h-4" />
               <span>Logout</span>
-            </button>
+            </motion.button>
           ) : (
             <div className="flex items-center gap-2">
-              <Link to="/login" className="px-3 py-2 text-sm font-medium hover:text-indigo-600">
-                Login
+              <Link
+                to="/login"
+                className="px-3.5 py-2 text-sm font-medium text-stone-700 dark:text-stone-300 hover:text-emerald-700 dark:hover:text-emerald-400 transition"
+              >
+                Sign In
               </Link>
               <Link
                 to="/register"
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700"
+                className="px-4 py-2 rounded-xl text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20 transition"
               >
-                Register
+                Get Started
               </Link>
             </div>
           )}
         </div>
       </div>
-    </nav>
+    </header>
   );
 }
